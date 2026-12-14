@@ -47,7 +47,9 @@ public final class PapiLeakCommands {
             return;
         }
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("papi")
-                //? if >=1.21.11 {
+                //? if >=26.4 {
+                /*.requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)));*/
+                //?} elif >=1.21.11 {
                 /*.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));*/
                 //?} else {
                 .requires(source -> source.hasPermission(2));

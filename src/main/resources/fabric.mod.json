@@ -23,10 +23,12 @@
     ]
   },
   "mixins": [
-    "papi.mixins.json"
+    "papi.mixins.json",
+    "papi-modtarget.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.15",
+    "fabric-lifecycle-events-v1": "*",
     "minecraft": "${minecraft}"
   }
 }

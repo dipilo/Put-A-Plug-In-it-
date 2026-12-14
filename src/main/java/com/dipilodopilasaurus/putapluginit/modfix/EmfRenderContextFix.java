@@ -17,6 +17,8 @@ import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
 import java.lang.reflect.Field;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Entity Model Features: clears {@code LivingEntityRenderer.emf$heldIteration} after each render.
@@ -30,11 +32,12 @@ import java.lang.reflect.Field;
 final class EmfRenderContextFix {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String MODID = "entity_model_features";
-    private static final String LIVING_RENDERER_CLASS = "net.minecraft.client.renderer.entity.LivingEntityRenderer";
     private static final String HELD_ITERATION_FIELD = "emf$heldIteration";
 
-    private static volatile boolean triedInit;
+    private static volatile boolean modPresent;
+    private static volatile boolean checkedMod;
     private static volatile Field heldIteration;
+    private static final Set<Class<?>> PROBED = ConcurrentHashMap.newKeySet();
 
     private EmfRenderContextFix() {
     }
@@ -43,7 +46,7 @@ final class EmfRenderContextFix {
         if (!Config.isEmfClearRenderContextOnRenderEndEnabled()) {
             return;
         }
-        initIfNeeded();
+        resolveFrom(renderer);
         Field field = heldIteration;
         if (field == null) {
             return;
@@ -56,21 +59,31 @@ final class EmfRenderContextFix {
         }
     }
 
-    private static void initIfNeeded() {
-        if (triedInit) {
+    /**
+     * Resolved off the renderer handed in, never off a named class: {@code emf$heldIteration} is
+     * EMF's own field and keeps its name everywhere, but the {@code LivingEntityRenderer} it is
+     * declared on does not - naming it bound on mojmap runtimes only. One probe per renderer class
+     * finds the ancestor that declares it; the field it yields then accepts every subclass instance.
+     */
+    private static void resolveFrom(Object renderer) {
+        if (heldIteration != null || !PROBED.add(renderer.getClass()) || !modPresent()) {
             return;
         }
-        synchronized (EmfRenderContextFix.class) {
-            if (triedInit) {
-                return;
-            }
-            triedInit = true;
-
-            if (!ModFixReflection.isModLoaded(MODID)) {
-                return;
-            }
-            heldIteration = ModFixReflection.declaredField(
-                    ModFixReflection.findClass(LIVING_RENDERER_CLASS), HELD_ITERATION_FIELD);
+        Field field = ModFixReflection.fieldInHierarchy(renderer.getClass(), HELD_ITERATION_FIELD);
+        if (field != null) {
+            heldIteration = field;
         }
+    }
+
+    private static boolean modPresent() {
+        if (!checkedMod) {
+            synchronized (EmfRenderContextFix.class) {
+                if (!checkedMod) {
+                    modPresent = ModFixReflection.isModLoaded(MODID);
+                    checkedMod = true;
+                }
+            }
+        }
+        return modPresent;
     }
 }

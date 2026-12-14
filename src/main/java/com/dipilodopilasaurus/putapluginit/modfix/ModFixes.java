@@ -17,6 +17,8 @@
  */
 package com.dipilodopilasaurus.putapluginit.modfix;
 
+import java.util.UUID;
+
 /**
  * Loader-agnostic dispatcher for the per-mod client-side leak fixes.
  *
@@ -24,11 +26,11 @@ package com.dipilodopilasaurus.putapluginit.modfix;
  * loader: a player identity change from one non-null value to another is its {@code Clone}, a level
  * identity change or disappearance is its client-side {@code LevelEvent.Unload}. Only
  * {@code identityHashCode} ints are kept between ticks — holding the objects would itself leak.
+ *
+ * <p>The player and level come from {@link ClientMinecraft}, which reaches them as types. Resolving
+ * them by name here is what kept this whole dispatcher dormant on a Fabric client below 26.x.
  */
 public final class ModFixes {
-    private static final String LOCAL_PLAYER = "net.minecraft.client.player.LocalPlayer";
-    private static final String CLIENT_LEVEL = "net.minecraft.client.multiplayer.ClientLevel";
-
     private static int lastPlayerId;
     private static boolean lastPlayerPresent;
     private static int lastLevelId;
@@ -38,24 +40,19 @@ public final class ModFixes {
     }
 
     public static void onClientTickEnd() {
-        Object mc = ModFixReflection.minecraft();
-        if (mc == null) {
-            return; // dedicated server
-        }
-
-        Object player = ModFixReflection.firstFieldOfType(mc, LOCAL_PLAYER);
-        Object level = ModFixReflection.firstFieldOfType(mc, CLIENT_LEVEL);
+        Object player = ClientMinecraft.player();
+        Object level = ClientMinecraft.level();
 
         int playerId = player == null ? 0 : System.identityHashCode(player);
         boolean playerPresent = player != null;
         if (playerPresent && lastPlayerPresent && playerId != lastPlayerId) {
-            dispatchClientRespawn(player);
+            dispatchClientRespawn(player, level);
         }
 
         int levelId = level == null ? 0 : System.identityHashCode(level);
         boolean levelPresent = level != null;
         if (lastLevelPresent && (!levelPresent || levelId != lastLevelId)) {
-            dispatchClientLevelUnload();
+            dispatchClientLevelUnload(level);
         }
 
         lastPlayerId = playerId;
@@ -71,6 +68,25 @@ public final class ModFixes {
      */
     public static void onServerStopped() {
         SupplementariesCacheFix.onServerStopped();
+        GeckoLibAnimatableFix.onServerStopped();
+        KubeJsEventHandlerFix.onServerStopped();
+        NeoForgeListenerCacheFix.onServerStopped();
+        StaleModStateFix.onServerStopped();
+    }
+
+    /**
+     * A server player entering a level, which is where the mod caches keyed by player id but holding
+     * the player object get re-pointed. Derived rather than taken from a loader's clone event: the
+     * entity-join hook exists on every loader PAPI ships, and a cache entry that already exists
+     * under that id is what tells a respawn apart from a first login.
+     *
+     * <p>Called for every entity, so the player check comes first and costs an {@code instanceof}.
+     */
+    public static void onServerEntityJoin(Object entity) {
+        UUID uuid = ServerPlayers.uuidOf(entity);
+        if (uuid != null) {
+            StalePlayerCacheFix.onServerPlayerJoin(entity, uuid);
+        }
     }
 
     /**
@@ -83,19 +99,27 @@ public final class ModFixes {
         EtfTextureFix.onLivingEntityRenderPost(renderer);
     }
 
-    private static void dispatchClientRespawn(Object player) {
+    private static void dispatchClientRespawn(Object player, Object level) {
+        AthenaModelJsonFix.onClientWorldChange();
         EmiHistoryFix.onClientRespawn();
         JadeCacheFix.onClientRespawn();
         JeiCacheFix.onClientWorldChange();
+        JeiTransferButtonFix.onClientWorldChange();
         EtfTextureFix.onClientRespawn(player);
         SophisticatedCoreCraftingUiFix.onClientWorldChange();
+        GeckoLibAnimatableFix.onClientWorldChange();
+        StaleModStateFix.onClientWorldChange(level);
     }
 
-    private static void dispatchClientLevelUnload() {
+    private static void dispatchClientLevelUnload(Object level) {
+        AthenaModelJsonFix.onClientWorldChange();
         JadeCacheFix.onClientLevelUnload();
         IcebergCacheFix.onClientLevelUnload();
         JeiCacheFix.onClientWorldChange();
+        JeiTransferButtonFix.onClientWorldChange();
         SophisticatedCoreWrapperFix.onClientLevelUnload();
         SophisticatedCoreCraftingUiFix.onClientWorldChange();
+        GeckoLibAnimatableFix.onClientWorldChange();
+        StaleModStateFix.onClientWorldChange(level);
     }
 }

@@ -1,9 +1,10 @@
 plugins {
-    id("net.neoforged.moddev") version "2.0.140"
+    id("net.neoforged.moddev") version "2.0.150"
     id("neoforge-mutex")
     id("mixin-remap-strict")
     id("smoke-server")
     id("smoke-client")
+    id("publish-mod")
 }
 
 val smokeRequested: Boolean by extra
@@ -32,6 +33,7 @@ val requiredJava = when {
 }
 
 val packFormat = when {
+    sc.current.parsed >= "26.4" -> 104
     sc.current.parsed >= "26.3" -> 97
     sc.current.parsed >= "26.2" -> 85
     sc.current.parsed >= "26.1" -> 84
@@ -93,6 +95,7 @@ neoForge {
         register("client") {
             gameDirectory = if (smokeClientRequested) smokeClientDirectory else file("../../run/")
             client()
+            providers.gradleProperty("papi.smokeWorld").orNull?.let { programArguments.addAll("--quickPlaySingleplayer", it) }
         }
         register("server") {
             gameDirectory = if (smokeRequested) smokeDirectory else file("../../run/")
@@ -111,6 +114,11 @@ java {
     sourceCompatibility = requiredJava
 }
 
+extra["mcReleases"] = sc.properties.raw("mod", "mc_releases")
+publishMods {
+    file = tasks.jar.flatMap { it.archiveFile }
+}
+
 tasks {
     processResources {
         fun MutableMap<String, String>.register(key: String, property: String) {
@@ -125,6 +133,8 @@ tasks {
             register("description", "mod.description")
             register("minecraft", "mod.mc_compat")
             register("loader", "mod.loader_compat")
+            // FancyModLoader for 26.x deprecated logoFile and warns about it on every launch.
+            put("icon_key", if (sc.current.parsed >= "26.1") "iconFile" else "logoFile")
         }
         // FancyModLoader only learned META-INF/neoforge.mods.toml in NeoForge 20.5; 20.4 and older
         // read META-INF/mods.toml. Nodes below the rename ship both names so one jar spans it.
@@ -137,7 +147,9 @@ tasks {
         }
         filesMatching("META-INF/neoforge.mods.toml") { expand(props) }
         filesMatching("*.mixins.json") { expand("java" to "JAVA_${requiredJava.majorVersion}") }
-        filesMatching("pack.mcmeta") { expand("pack_format" to packFormat) }
+        // Formats above 64 (1.21.9+) must also declare the range they support.
+        val packRange = if (packFormat > 64) ",\n    \"min_format\": $packFormat,\n    \"max_format\": $packFormat" else ""
+        filesMatching("pack.mcmeta") { expand("pack_format" to packFormat, "pack_range" to packRange) }
         exclude("fabric.mod.json", "META-INF/mods.toml")
 
         // Appended rather than templated into the shared toml: every other node reads the same file

@@ -51,6 +51,11 @@ fun sweep(name: String, nodeTask: String, summary: String) {
 sweep("chiseledCompile", "compileJava", "Compiles every node. Cheapest full-tree check for Stonecutter/API breakage.")
 sweep("chiseledBuild", "build", "Builds every node's jar.")
 sweep(
+    "chiseledPublishMods",
+    "publishMods",
+    "Uploads every node's jar to CurseForge and Modrinth. Dry run unless -Ppapi.publishLive.",
+)
+sweep(
     "chiseledSmokeServer",
     "smokeServer",
     "Boots a dedicated server on every node and stops it. Catches require=1 mixin failures that compiling cannot.",

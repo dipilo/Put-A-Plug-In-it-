@@ -25,6 +25,7 @@ import com.dipilodopilasaurus.putapluginit.modfix.ModFixes;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 //? if >=1.19 {
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 //?}
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -81,6 +82,13 @@ public class PutAPlugInItForge {
         public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
             if (!event.getLevel().isClientSide()) {
                 EntityMemoriesLeakFix.onEntityRemoved(event.getEntity());
+            }
+        }
+
+        @SubscribeEvent
+        public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+            if (!event.getLevel().isClientSide()) {
+                ModFixes.onServerEntityJoin(event.getEntity());
             }
         }
         //?}

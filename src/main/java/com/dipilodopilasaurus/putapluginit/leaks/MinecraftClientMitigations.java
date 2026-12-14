@@ -21,7 +21,6 @@ import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
 import java.lang.reflect.Field;
-import java.util.Map;
 
 /**
  * Best-effort client-side model-cache mitigations for {@link ClientWorldLeaveCleanup}.
@@ -29,39 +28,51 @@ import java.util.Map;
 final class MinecraftClientMitigations {
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    private static final String MC_MINECRAFT = "net.minecraft.client.Minecraft";
-    private static final String MC_CLIENT_LEVEL = "net.minecraft.client.multiplayer.ClientLevel";
-    private static final String MC_MODEL_MANAGER = "net.minecraft.client.resources.model.ModelManager";
-    private static final String MC_BLOCK_STATE = "net.minecraft.world.level.block.state.BlockState";
-    private static final String MC_BAKED_MODEL = "net.minecraft.client.resources.model.BakedModel";
     private static final String FASTUTIL_OBJECT2INT_MAP_CLASS = "it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap";
+
+    private static volatile Boolean clientPresent;
 
     private MinecraftClientMitigations() {
     }
 
     static boolean tryHasClientWorld() {
         try {
-            Object minecraft = getMinecraftInstance();
-            if (minecraft == null) {
-                return false;
-            }
-
-            Object clientLevel = getFirstFieldByTypeName(minecraft, MC_CLIENT_LEVEL);
-            return clientLevel != null;
+            return clientAvailable() && ClientModelAccess.hasClientLevel();
         } catch (Exception t) {
             return false;
         }
     }
 
+    /**
+     * Whether {@link ClientModelAccess} links, cached. It names Minecraft's client classes as types,
+     * so touching it on a dedicated server throws rather than answering - which is exactly what the
+     * old {@code Class.forName("net.minecraft.client.Minecraft")} returning {@code null} stood in for,
+     * and that string was never remapped. Shared with {@link MinecraftClientWatch}.
+     */
+    static boolean clientAvailable() {
+        Boolean cached = clientPresent;
+        if (cached != null) {
+            return cached;
+        }
+        boolean present;
+        try {
+            ClientModelAccess.minecraftOrNull();
+            present = true;
+        } catch (LinkageError ignored) {
+            present = false; // dedicated server
+        }
+        clientPresent = present;
+        return present;
+    }
+
     /** Best-effort, client-only, and only sound with no world loaded - the map repopulates lazily. */
     static ClearResult tryClearModelManagerBlockStateToIntMap() {
         try {
-            Object minecraft = getMinecraftInstance();
-            if (minecraft == null) {
+            if (!clientAvailable()) {
                 return ClearResult.notClient();
             }
 
-            Object modelManager = getFirstFieldByTypeName(minecraft, MC_MODEL_MANAGER);
+            Object modelManager = ClientModelAccess.modelManagerOrNull();
             if (modelManager == null) {
                 return ClearResult.failure("missing ModelManager");
             }
@@ -79,63 +90,6 @@ final class MinecraftClientMitigations {
         } catch (Exception t) {
             return ClearResult.failure(t.getClass().getSimpleName() + ": " + safeMsg(t.getMessage()));
         }
-    }
-
-    /** Maps are matched on {@code BakedModel} values, not by name, so mappings never enter into it. */
-    static BakedModelMapClearResult tryClearLargeBakedModelMaps(int minSize) {
-        try {
-            Object minecraft = getMinecraftInstance();
-            if (minecraft == null) {
-                return BakedModelMapClearResult.notClient();
-            }
-
-            Object modelManager = getFirstFieldByTypeName(minecraft, MC_MODEL_MANAGER);
-            if (modelManager == null) {
-                return BakedModelMapClearResult.failure("missing ModelManager");
-            }
-
-            int clearedMaps = 0;
-            int clearedEntries = 0;
-            for (Field field : modelManager.getClass().getDeclaredFields()) {
-                Object value = readFieldValue(modelManager, field);
-                if (value instanceof Map<?, ?> map) {
-                    int size = map.size();
-                    if (size >= minSize && hasBakedModelValues(map)) {
-                        map.clear();
-                        clearedMaps++;
-                        clearedEntries += size;
-                    }
-                }
-            }
-
-            return BakedModelMapClearResult.cleared(clearedMaps, clearedEntries);
-        } catch (Exception t) {
-            return BakedModelMapClearResult.failure(t.getClass().getSimpleName() + ": " + safeMsg(t.getMessage()));
-        }
-    }
-
-    private static Object getMinecraftInstance() throws ReflectiveOperationException {
-        try {
-            Class<?> mcClazz = Class.forName(MC_MINECRAFT, false, MinecraftClientMitigations.class.getClassLoader());
-            return mcClazz.getMethod("getInstance").invoke(null);
-        } catch (ClassNotFoundException e) {
-            return null; // dedicated server
-        }
-    }
-
-    private static Object getFirstFieldByTypeName(Object instance, String typeName) {
-        for (Field f : instance.getClass().getDeclaredFields()) {
-            if (!f.getType().getName().equals(typeName)) {
-                continue;
-            }
-            try {
-                allowReflectiveAccess(f);
-                return f.get(instance);
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 
     @SuppressWarnings("java:S3011")
@@ -177,19 +131,10 @@ final class MinecraftClientMitigations {
                 return false;
             }
             Object firstKey = iterator.getClass().getMethod("next").invoke(iterator);
-            return firstKey != null && MC_BLOCK_STATE.equals(firstKey.getClass().getName());
+            return ClientModelAccess.isBlockState(firstKey);
         } catch (Exception ignored) {
             return false;
         }
-    }
-
-    private static boolean hasBakedModelValues(Map<?, ?> map) {
-        for (Object value : map.values()) {
-            if (value != null) {
-                return isInstanceOf(value, MC_BAKED_MODEL);
-            }
-        }
-        return false;
     }
 
     private static boolean isInstanceOf(Object value, String className) {
@@ -216,20 +161,6 @@ final class MinecraftClientMitigations {
 
         static ClearResult failure(String message) {
             return new ClearResult(true, false, null, null, message);
-        }
-    }
-
-    record BakedModelMapClearResult(boolean isClient, int clearedMaps, int clearedEntries, String message) {
-        static BakedModelMapClearResult notClient() {
-            return new BakedModelMapClearResult(false, 0, 0, "not client");
-        }
-
-        static BakedModelMapClearResult cleared(int maps, int entries) {
-            return new BakedModelMapClearResult(true, maps, entries, null);
-        }
-
-        static BakedModelMapClearResult failure(String message) {
-            return new BakedModelMapClearResult(true, 0, 0, message);
         }
     }
 }

@@ -24,6 +24,7 @@ import com.dipilodopilasaurus.putapluginit.leaks.ClientWorldLeaveCleanup;
 import com.dipilodopilasaurus.putapluginit.modfix.ModFixes;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -40,7 +41,13 @@ public class PutAPlugInItFabric implements ModInitializer, ClientModInitializer 
         TagKeyLeakFix.applyIfNeeded();
         ServerTickEvents.END_SERVER_TICK.register(server -> SophisticatedCoreLeakFix.onServerTickEnd());
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, world) -> EntityMemoriesLeakFix.onEntityRemoved(entity));
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> ModFixes.onServerEntityJoin(entity));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> ModFixes.onServerStopped());
+        if (FabricLoader.getInstance().isModLoaded("fabric-command-api-v2")) registerCommands();
+    }
+
+    // Fabric API for 1.18.2 has no command v2, and the 1.19.2 jar reaches down to it.
+    private static void registerCommands() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 PapiLeakCommands.register(dispatcher));
     }

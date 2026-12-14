@@ -19,6 +19,8 @@ import org.slf4j.Logger;
 
 import java.lang.reflect.Field;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Entity Texture Features: drops the player-texture state that survives a respawn, and the entity
@@ -40,8 +42,6 @@ final class EtfTextureFix {
     private static final String TEXTURE_MAP_FIELD = "PLAYER_TEXTURE_MAP";
     private static final String PLAYER_TEXTURE_CLASS = "traben.entity_texture_features.features.player.ETFPlayerTexture";
     private static final String RETAINED_PLAYER_FIELD = "player";
-    private static final String LIVING_RENDERER_CLASS = "net.minecraft.client.renderer.entity.LivingEntityRenderer";
-    private static final String PLAYER_RENDERER_CLASS = "net.minecraft.client.renderer.entity.player.PlayerRenderer";
     private static final String HELD_ENTITY_FIELD = "etf$heldEntity";
     private static final String HELD_PLAYER_TEXTURE_FIELD = "etf$ETFPlayerTexture";
 
@@ -51,10 +51,9 @@ final class EtfTextureFix {
     private static Field textureMapField;
     private static Field retainedPlayerField;
 
-    private static volatile boolean triedRendererInit;
     private static volatile Field heldEntityField;
     private static volatile Field heldPlayerTextureField;
-    private static Class<?> playerRendererClass;
+    private static final Set<Class<?>> PROBED_RENDERERS = ConcurrentHashMap.newKeySet();
 
     private EtfTextureFix() {
     }
@@ -88,14 +87,14 @@ final class EtfTextureFix {
         if (!Config.isEtfClearRendererStateOnRenderEndEnabled()) {
             return;
         }
-        initRendererFieldsIfNeeded();
+        resolveRendererFields(renderer);
         try {
             Field heldEntity = heldEntityField;
             if (heldEntity != null) {
                 heldEntity.set(renderer, null);
             }
             Field heldTexture = heldPlayerTextureField;
-            if (heldTexture != null && playerRendererClass.isInstance(renderer)) {
+            if (heldTexture != null && heldTexture.getDeclaringClass().isInstance(renderer)) {
                 heldTexture.set(renderer, null);
             }
         } catch (IllegalAccessException | RuntimeException e) {
@@ -137,23 +136,27 @@ final class EtfTextureFix {
         }
     }
 
-    private static void initRendererFieldsIfNeeded() {
-        if (triedRendererInit) {
+    /**
+     * Resolved off the renderer handed in, never off a named class: {@code etf$heldEntity} and
+     * {@code etf$ETFPlayerTexture} are ETF's own fields and keep their names everywhere, but the
+     * {@code LivingEntityRenderer} and {@code PlayerRenderer} they are declared on do not - naming
+     * those bound on mojmap runtimes only. One probe per renderer class finds whichever ancestor
+     * declares each field, and the field then accepts every subclass instance; the player field is
+     * found the first time a player is rendered.
+     */
+    private static void resolveRendererFields(Object renderer) {
+        if (heldEntityField != null && heldPlayerTextureField != null) {
             return;
         }
-        synchronized (EtfTextureFix.class) {
-            if (triedRendererInit) {
-                return;
-            }
-            triedRendererInit = true;
-
-            if (!ModFixReflection.isModLoaded(MODID)) {
-                return;
-            }
-            heldEntityField = ModFixReflection.declaredField(
-                    ModFixReflection.findClass(LIVING_RENDERER_CLASS), HELD_ENTITY_FIELD);
-            playerRendererClass = ModFixReflection.findClass(PLAYER_RENDERER_CLASS);
-            heldPlayerTextureField = ModFixReflection.declaredField(playerRendererClass, HELD_PLAYER_TEXTURE_FIELD);
+        Class<?> type = renderer.getClass();
+        if (!PROBED_RENDERERS.add(type) || !ModFixReflection.isModLoaded(MODID)) {
+            return;
+        }
+        if (heldEntityField == null) {
+            heldEntityField = ModFixReflection.fieldInHierarchy(type, HELD_ENTITY_FIELD);
+        }
+        if (heldPlayerTextureField == null) {
+            heldPlayerTextureField = ModFixReflection.fieldInHierarchy(type, HELD_PLAYER_TEXTURE_FIELD);
         }
     }
 }

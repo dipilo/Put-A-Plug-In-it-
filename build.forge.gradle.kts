@@ -1,10 +1,11 @@
 plugins {
     // ModDevGradle's legacy-Forge variant (MinecraftForge for MC <= 1.20.1).
-    id("net.neoforged.moddev.legacyforge") version "2.0.140"
+    id("net.neoforged.moddev.legacyforge") version "2.0.150"
     id("neoforge-mutex")
     id("mixin-remap-strict")
     id("smoke-server")
     id("smoke-client")
+    id("publish-mod")
 }
 
 val smokeRequested: Boolean by extra
@@ -60,6 +61,9 @@ configurations.configureEach {
 mixin {
     add(sourceSets.main.get(), "papi.refmap.json")
     config("papi.mixins.json")
+    // No refmap of its own: every mixin in it is remap = false, because a mod's members are
+    // already the same name in every environment.
+    config("papi-modtarget.mixins.json")
 }
 
 legacyForge {
@@ -87,6 +91,7 @@ legacyForge {
         register("client") {
             gameDirectory = if (smokeClientRequested) smokeClientDirectory else file("../../run/")
             client()
+            providers.gradleProperty("papi.smokeWorld").orNull?.let { programArguments.addAll("--quickPlaySingleplayer", it) }
         }
         register("server") {
             gameDirectory = if (smokeRequested) smokeDirectory else file("../../run/")
@@ -101,10 +106,15 @@ java {
     sourceCompatibility = requiredJava
 }
 
+extra["mcReleases"] = sc.properties.raw("mod", "mc_releases")
+publishMods {
+    file = tasks.jar.flatMap { it.archiveFile }
+}
+
 tasks {
     // Required for Forge to load the mixin config in production.
     jar {
-        manifest.attributes("MixinConfigs" to "papi.mixins.json")
+        manifest.attributes("MixinConfigs" to "papi.mixins.json,papi-modtarget.mixins.json")
     }
 
     processResources {
@@ -123,7 +133,9 @@ tasks {
         }
         filesMatching("META-INF/mods.toml") { expand(props) }
         filesMatching("*.mixins.json") { expand("java" to "JAVA_${requiredJava.majorVersion}") }
-        filesMatching("pack.mcmeta") { expand("pack_format" to packFormat) }
+        // Formats above 64 (1.21.9+) must also declare the range they support.
+        val packRange = if (packFormat > 64) ",\n    \"min_format\": $packFormat,\n    \"max_format\": $packFormat" else ""
+        filesMatching("pack.mcmeta") { expand("pack_format" to packFormat, "pack_range" to packRange) }
         exclude("fabric.mod.json", "META-INF/neoforge.mods.toml")
     }
 

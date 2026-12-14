@@ -4,6 +4,7 @@ plugins {
     id("mixin-remap-strict")
     id("smoke-server")
     id("smoke-client")
+    id("publish-mod")
 }
 
 val smokeRequested: Boolean by extra
@@ -27,6 +28,7 @@ val requiredJava: JavaVersion = when {
 }
 
 val packFormat = when {
+    sc.current.parsed >= "26.4" -> 104
     sc.current.parsed >= "26.3" -> 97
     sc.current.parsed >= "26.2" -> 85
     sc.current.parsed >= "26.1" -> 84
@@ -127,6 +129,11 @@ java {
     }
 }
 
+extra["mcReleases"] = sc.properties.raw("mod", "mc_releases")
+publishMods {
+    file = loomx.modJar.flatMap { it.archiveFile }
+}
+
 tasks {
     processResources {
         fun MutableMap<String, String>.register(key: String, property: String) {
@@ -143,7 +150,9 @@ tasks {
         }
         filesMatching("fabric.mod.json") { expand(props) }
         filesMatching("*.mixins.json") { expand("java" to "JAVA_${requiredJava.majorVersion}") }
-        filesMatching("pack.mcmeta") { expand("pack_format" to packFormat) }
+        // Formats above 64 (1.21.9+) must also declare the range they support.
+        val packRange = if (packFormat > 64) ",\n    \"min_format\": $packFormat,\n    \"max_format\": $packFormat" else ""
+        filesMatching("pack.mcmeta") { expand("pack_format" to packFormat, "pack_range" to packRange) }
         exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
     }
 

@@ -27,11 +27,6 @@ import java.util.Map;
  * Read-only diagnostic snapshot of the client model system for {@link LeakReporter}.
  */
 final class MinecraftClientWatch {
-    private static final String MC_MINECRAFT = "net.minecraft.client.Minecraft";
-    private static final String MC_MODEL_MANAGER = "net.minecraft.client.resources.model.ModelManager";
-    private static final String MC_BLOCK_STATE = "net.minecraft.world.level.block.state.BlockState";
-    private static final String MC_BAKED_MODEL = "net.minecraft.client.resources.model.BakedModel";
-    private static final String MC_MULTIPART = "net.minecraft.client.resources.model.MultiPartBakedModel";
     private static final String FASTUTIL_OBJECT2INT_MAP_CLASS = "it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap";
 
     private MinecraftClientWatch() {
@@ -39,12 +34,11 @@ final class MinecraftClientWatch {
 
     static ClientSnapshot trySnapshot() {
         try {
-            Object minecraft = getMinecraftInstance();
-            if (minecraft == null) {
+            if (!MinecraftClientMitigations.clientAvailable()) {
                 return ClientSnapshot.notClient();
             }
 
-            Object modelManager = getFirstFieldByTypeName(minecraft, MC_MODEL_MANAGER);
+            Object modelManager = ClientModelAccess.modelManagerOrNull();
             if (modelManager == null) {
                 return new ClientSnapshot(true, "missing ModelManager", null, List.of());
             }
@@ -56,30 +50,6 @@ final class MinecraftClientWatch {
         } catch (Exception t) {
             return new ClientSnapshot(true, t.getClass().getSimpleName() + ": " + safeMsg(t.getMessage()), null, List.of());
         }
-    }
-
-    private static Object getMinecraftInstance() throws ReflectiveOperationException {
-        try {
-            Class<?> mcClazz = Class.forName(MC_MINECRAFT, false, MinecraftClientWatch.class.getClassLoader());
-            return mcClazz.getMethod("getInstance").invoke(null);
-        } catch (ClassNotFoundException e) {
-            return null; // dedicated server
-        }
-    }
-
-    private static Object getFirstFieldByTypeName(Object instance, String typeName) {
-        for (Field f : instance.getClass().getDeclaredFields()) {
-            if (!f.getType().getName().equals(typeName)) {
-                continue;
-            }
-            try {
-                allowReflectiveAccess(f);
-                return f.get(instance);
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 
     @SuppressWarnings("java:S3011")
@@ -161,7 +131,7 @@ final class MinecraftClientWatch {
                 return false;
             }
             Object firstKey = iterator.getClass().getMethod("next").invoke(iterator);
-            return firstKey != null && MC_BLOCK_STATE.equals(firstKey.getClass().getName());
+            return ClientModelAccess.isBlockState(firstKey);
         } catch (Exception ignored) {
             return false;
         }
@@ -187,7 +157,7 @@ final class MinecraftClientWatch {
                     firstNonNull = value;
                     exampleValueType = value.getClass().getName();
                 }
-                if (MC_MULTIPART.equals(value.getClass().getName())) {
+                if (ClientModelAccess.isMultiPartModel(value)) {
                     multiparts++;
                 }
                 if (sampled >= 256) {
@@ -208,7 +178,7 @@ final class MinecraftClientWatch {
     }
 
     private static boolean isLikelyBakedModelMap(SampleSummary sample) {
-        return sample.firstNonNullValue() != null && implementsInterfaceByName(sample.firstNonNullValue(), MC_BAKED_MODEL);
+        return sample.firstNonNullValue() != null && ClientModelAccess.isModel(sample.firstNonNullValue());
     }
 
     private static MultiPartSummary countMultiParts(Map<?, ?> map) {
@@ -216,7 +186,7 @@ final class MinecraftClientWatch {
         int iter = 0;
         try {
             for (Object value : map.values()) {
-                if (value != null && MC_MULTIPART.equals(value.getClass().getName())) {
+                if (value != null && ClientModelAccess.isMultiPartModel(value)) {
                     multipartCount++;
                 }
                 iter++;
@@ -230,21 +200,6 @@ final class MinecraftClientWatch {
         }
     }
 
-    private static boolean implementsInterfaceByName(Object instance, String interfaceName) {
-        if (instance == null) {
-            return false;
-        }
-        Class<?> c = instance.getClass();
-        while (c != null) {
-            for (Class<?> i : c.getInterfaces()) {
-                if (i.getName().equals(interfaceName)) {
-                    return true;
-                }
-            }
-            c = c.getSuperclass();
-        }
-        return false;
-    }
 
     private static String safeMsg(String msg) {
         return msg == null ? "" : msg;

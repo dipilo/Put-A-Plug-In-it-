@@ -18,6 +18,7 @@
 package com.dipilodopilasaurus.putapluginit.modfix;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 
 /**
  * Shared reflection + loader-detection helpers for the per-mod leak fixes under {@code modfix}.
@@ -25,36 +26,12 @@ import java.lang.reflect.Field;
  * <p>The fixes harvested from AllTheLeaks (MIT) clear caches inside third-party mods that are not on
  * PAPI's compile classpath, so every access is by class-name through reflection and every fix
  * degrades to a no-op when the target mod (or the client) is absent.
+ *
+ * <p>Mod names only. A Minecraft class or member must never be named here: the string is not remapped
+ * and resolves on a mojmap runtime alone. Reach those as types, or off an instance handed in.
  */
 final class ModFixReflection {
     private ModFixReflection() {
-    }
-
-    /** The client {@code Minecraft} singleton, or {@code null} on a dedicated server. */
-    static Object minecraft() {
-        try {
-            Class<?> mc = Class.forName("net.minecraft.client.Minecraft", false, ModFixReflection.class.getClassLoader());
-            return mc.getMethod("getInstance").invoke(null);
-        } catch (ReflectiveOperationException ignored) {
-            return null; // dedicated server, or the singleton is not up yet
-        }
-    }
-
-    /** First declared field of {@code owner} whose declared type name equals {@code typeName}, or {@code null}. */
-    @SuppressWarnings("java:S3011") // Reading private Minecraft fields is how this stays loader-agnostic.
-    static Object firstFieldOfType(Object owner, String typeName) {
-        for (Field f : owner.getClass().getDeclaredFields()) {
-            if (!f.getType().getName().equals(typeName)) {
-                continue;
-            }
-            try {
-                f.setAccessible(true);
-                return f.get(owner);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 
     /** Loads {@code name}, or {@code null} when the owning mod is absent. */
@@ -76,9 +53,62 @@ final class ModFixReflection {
             Field field = owner.getDeclaredField(name);
             field.setAccessible(true);
             return field;
-        } catch (NoSuchFieldException ignored) {
+        } catch (NoSuchFieldException | LinkageError ignored) {
             return null;
+        } catch (RuntimeException clientOnly) {
+            return null; // field types load with the field table, and a dedicated server refuses client classes
         }
+    }
+
+    /** As {@link #declaredField}, walking superclasses — a mod's field is often declared on its base class. */
+    static Field fieldInHierarchy(Class<?> owner, String name) {
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            Field field = declaredField(c, name);
+            if (field != null) {
+                return field;
+            }
+        }
+        return null;
+    }
+
+    /** Accessible no-arg method of {@code owner} or a superclass, or {@code null} when it moved. */
+    @SuppressWarnings("java:S3011") // A mod's or loader's own accessor is as often non-public as not.
+    static Method noArgInHierarchy(Class<?> owner, String name) {
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Method method = c.getDeclaredMethod(name);
+                method.setAccessible(true);
+                return method;
+            } catch (NoSuchMethodException | LinkageError ignored) {
+                // Declared further up, or renamed in this version.
+            } catch (RuntimeException clientOnly) {
+                return null; // parameter types load with the method table, and a dedicated server refuses client classes
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Accessible one-arg method of {@code owner} or a superclass that accepts {@code arg}; with a
+     * {@code null} arg, any one-arg method of that name. {@code null} when the mod renamed it.
+     */
+    @SuppressWarnings("java:S3011") // A mod's own setter is as often package-private as not.
+    static Method oneArgInHierarchy(Class<?> owner, String name, Object arg) {
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method method : c.getDeclaredMethods()) {
+                if (takesOnly(method, name, arg)) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean takesOnly(Method method, String name, Object arg) {
+        return method.getName().equals(name)
+                && method.getParameterCount() == 1
+                && (arg == null || method.getParameterTypes()[0].isInstance(arg));
     }
 
     /** Calls a static no-arg method if the class and method both exist. Returns false when it did not run. */
@@ -92,6 +122,32 @@ final class ModFixReflection {
             return true;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return false;
+        }
+    }
+
+    /**
+     * The object a mod's own {@code @Mod} class was instantiated as, from the loader's mod list, or
+     * {@code null} on Fabric and wherever the mod keeps no such object. State a mod puts on that
+     * instance rather than in a static is reachable no other way without injecting into the class.
+     */
+    static Object modObject(String modId) {
+        for (String modList : new String[] {"net.neoforged.fml.ModList", "net.minecraftforge.fml.ModList"}) {
+            Object found = modObjectFrom(modList, modId);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static Object modObjectFrom(String modListClassName, String modId) {
+        try {
+            Class<?> modListClass = Class.forName(modListClassName, false, ModFixReflection.class.getClassLoader());
+            Object modList = modListClass.getMethod("get").invoke(null);
+            Object result = modListClass.getMethod("getModObjectById", String.class).invoke(modList, modId);
+            return result instanceof java.util.Optional<?> maybe ? maybe.orElse(null) : result;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            return null; // another loader, or a version that renamed the lookup
         }
     }
 

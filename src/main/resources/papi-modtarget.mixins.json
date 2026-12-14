@@ -1,0 +1,20 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.dipilodopilasaurus.putapluginit.mixin.modtarget",
+  "compatibilityLevel": "${java}",
+  "plugin": "com.dipilodopilasaurus.putapluginit.mixin.PapiMixinConfigPlugin",
+  "client": [
+    "EmiLootEntityStackMixin",
+    "GeckoLibArmorRendererMixin",
+    "ImmersiveEngineeringManualMultiblockMixin",
+    "IronsSpellbooksSpellSelectionMixin",
+    "JeiRecipeTransferButtonMixin",
+    "LionfishApiModelAnimatorMixin",
+    "OritechRefineryRendererMixin",
+    "SmithingTemplateViewerTrimWrapperMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

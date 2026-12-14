@@ -19,6 +19,11 @@ package com.dipilodopilasaurus.putapluginit;
 
 import com.dipilodopilasaurus.putapluginit.config.ConfigSpecSink;
 import com.dipilodopilasaurus.putapluginit.config.ConfigView;
+import com.dipilodopilasaurus.putapluginit.modfix.StaleModStateFix;
+import com.dipilodopilasaurus.putapluginit.modfix.StalePlayerCacheFix;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class Config {
 
@@ -39,12 +44,8 @@ public final class Config {
     private static final boolean D_HEAP_DUMP_COMMAND = false;
 
     private static final String P_MM_BLOCKSTATE_ON_LEAVE = "leakFixes.minecraft.modelManager.blockStateToIdMap.clearOnClientWorldLeave";
-    private static final String P_MM_BAKED_ON_LEAVE = "leakFixes.minecraft.modelManager.bakedModelMaps.clearOnClientWorldLeave";
-    private static final String P_MM_BAKED_MIN_SIZE = "leakFixes.minecraft.modelManager.bakedModelMaps.client.minSizeBeforeClear";
 
     private static final boolean D_MM_BLOCKSTATE_ON_LEAVE = false;
-    private static final boolean D_MM_BAKED_ON_LEAVE = true;
-    private static final int D_MM_BAKED_MIN_SIZE = 10_000;
 
     private static final String P_COMPAT_LAYER = "compatibility.layer.enabled";
     private static final String P_COMPAT_LOG_MODS = "compatibility.layer.logDetectedMods";
@@ -69,6 +70,7 @@ public final class Config {
     private static final String P_JADE_CLEAR_CACHES = "leakFixes.mods.jade.clearCachesOnWorldChange";
     private static final String P_ICEBERG_CLEAR_CACHES = "leakFixes.mods.iceberg.clearCachesOnWorldUnload";
     private static final String P_JEI_CLEAR_CACHES = "leakFixes.mods.jei.clearCachesOnWorldChange";
+    private static final String P_JEI_TRANSFER_BUTTON = "leakFixes.mods.jei.releaseTransferButtonMenuOnWorldChange";
     private static final String P_SUPPLEMENTARIES_CLEAR_CACHES = "leakFixes.mods.supplementaries.clearCachesOnServerStop";
     private static final String P_SOPHCORE_CLEAR_WRAPPERS = "leakFixes.mods.sophisticatedCore.clearStorageWrappersOnWorldUnload";
     private static final String P_ETF_CLEAR_TEXTURES = "leakFixes.mods.entityTextureFeatures.clearPlayerTextureMapOnRespawn";
@@ -76,11 +78,22 @@ public final class Config {
     private static final String P_EMF_CLEAR_RENDER_CONTEXT = "leakFixes.mods.entityModelFeatures.clearRenderContextOnRenderEnd";
     private static final String P_SOPHCORE_RESET_CRAFTING_UI = "leakFixes.mods.sophisticatedCore.resetCraftingUiOnWorldChange";
     private static final String P_MC_EXPIRE_DAMAGE_SOURCE = "leakFixes.minecraft.livingEntity.expireLastDamageSource";
+    private static final String P_MC_DRAIN_DEBUG_SAMPLE_REQUESTS = "leakFixes.minecraft.debugSampleTracker.drainSubscriptionRequests";
+    private static final String P_MOD_STATE_PREFIX = "leakFixes.mods.";
+
+    private static final String P_NEOFORGE_REBUILD_LISTENERS = "leakFixes.mods.neoforge.rebuildListenerCachesOnServerStop";
+    private static final String P_ATHENA_RELEASE_MODEL_JSON = "leakFixes.mods.athena.releaseModelJsonGetterOnWorldChange";
+    private static final String P_KUBEJS_CLEAR_HANDLERS = "leakFixes.mods.kubejs.clearServerEventHandlersOnServerStop";
+
+    private static final String P_GECKOLIB_PRUNE_ANIMATABLES = "leakFixes.mods.geckolib.pruneSyncedAnimatablesOnWorldChange";
+    private static final String P_GECKOLIB_CLEAR_MOLANG_ACTOR = "leakFixes.mods.geckolib.clearMolangActorOnWorldChange";
+    private static final String P_GECKOLIB_CLEAR_ARMOR_ENTITY = "leakFixes.mods.geckolib.clearArmorRendererEntityOnWorldChange";
 
     private static final boolean D_EMI_CLEAR_HISTORY = true;
     private static final boolean D_JADE_CLEAR_CACHES = true;
     private static final boolean D_ICEBERG_CLEAR_CACHES = true;
     private static final boolean D_JEI_CLEAR_CACHES = true;
+    private static final boolean D_JEI_TRANSFER_BUTTON = true;
     private static final boolean D_SUPPLEMENTARIES_CLEAR_CACHES = true;
     private static final boolean D_SOPHCORE_CLEAR_WRAPPERS = true;
     private static final boolean D_ETF_CLEAR_TEXTURES = true;
@@ -88,6 +101,13 @@ public final class Config {
     private static final boolean D_EMF_CLEAR_RENDER_CONTEXT = true;
     private static final boolean D_SOPHCORE_RESET_CRAFTING_UI = true;
     private static final boolean D_MC_EXPIRE_DAMAGE_SOURCE = true;
+    private static final boolean D_MC_DRAIN_DEBUG_SAMPLE_REQUESTS = true;
+    private static final boolean D_GECKOLIB_PRUNE_ANIMATABLES = true;
+    private static final boolean D_GECKOLIB_CLEAR_MOLANG_ACTOR = true;
+    private static final boolean D_GECKOLIB_CLEAR_ARMOR_ENTITY = true;
+    private static final boolean D_NEOFORGE_REBUILD_LISTENERS = true;
+    private static final boolean D_ATHENA_RELEASE_MODEL_JSON = true;
+    private static final boolean D_KUBEJS_CLEAR_HANDLERS = true;
 
     // Defaults stand until loadAll runs, so a fix behaves sanely before any backend is up.
     private static volatile boolean fixSophisticatedCoreItemStackKeyCache = D_SC_ENABLED;
@@ -99,8 +119,6 @@ public final class Config {
     private static volatile boolean heapDumpCommandEnabled = D_HEAP_DUMP_COMMAND;
 
     private static volatile boolean clearModelManagerBlockStateToIdMapOnClientWorldLeave = D_MM_BLOCKSTATE_ON_LEAVE;
-    private static volatile boolean clearModelManagerBakedModelMapsOnClientWorldLeave = D_MM_BAKED_ON_LEAVE;
-    private static volatile int clearModelManagerBakedModelMapsMinSize = D_MM_BAKED_MIN_SIZE;
 
     private static volatile boolean compatibilityLayerEnabled = D_COMPAT_LAYER;
     private static volatile boolean compatibilityLogDetectedMods = D_COMPAT_LOG_MODS;
@@ -115,6 +133,7 @@ public final class Config {
     private static volatile boolean jadeClearCachesOnWorldChange = D_JADE_CLEAR_CACHES;
     private static volatile boolean icebergClearCachesOnWorldUnload = D_ICEBERG_CLEAR_CACHES;
     private static volatile boolean jeiClearCachesOnWorldChange = D_JEI_CLEAR_CACHES;
+    private static volatile boolean jeiReleaseTransferButtonMenu = D_JEI_TRANSFER_BUTTON;
     private static volatile boolean supplementariesClearCachesOnServerStop = D_SUPPLEMENTARIES_CLEAR_CACHES;
     private static volatile boolean sophCoreClearStorageWrappersOnWorldUnload = D_SOPHCORE_CLEAR_WRAPPERS;
     private static volatile boolean etfClearPlayerTextureMapOnRespawn = D_ETF_CLEAR_TEXTURES;
@@ -122,6 +141,15 @@ public final class Config {
     private static volatile boolean emfClearRenderContextOnRenderEnd = D_EMF_CLEAR_RENDER_CONTEXT;
     private static volatile boolean sophCoreResetCraftingUiOnWorldChange = D_SOPHCORE_RESET_CRAFTING_UI;
     private static volatile boolean expireLastDamageSource = D_MC_EXPIRE_DAMAGE_SOURCE;
+    private static volatile boolean drainDebugSampleRequests = D_MC_DRAIN_DEBUG_SAMPLE_REQUESTS;
+    private static final Map<String, Boolean> modStaleStateEnabled = new ConcurrentHashMap<>();
+
+    private static volatile boolean geckoLibPruneSyncedAnimatablesOnWorldChange = D_GECKOLIB_PRUNE_ANIMATABLES;
+    private static volatile boolean geckoLibClearMolangActorOnWorldChange = D_GECKOLIB_CLEAR_MOLANG_ACTOR;
+    private static volatile boolean geckoLibClearArmorRendererEntityOnWorldChange = D_GECKOLIB_CLEAR_ARMOR_ENTITY;
+    private static volatile boolean neoForgeRebuildListenerCachesOnServerStop = D_NEOFORGE_REBUILD_LISTENERS;
+    private static volatile boolean athenaReleaseModelJsonGetter = D_ATHENA_RELEASE_MODEL_JSON;
+    private static volatile boolean kubeJsClearServerEventHandlers = D_KUBEJS_CLEAR_HANDLERS;
 
     private Config() {
     }
@@ -148,11 +176,6 @@ public final class Config {
         s.bool(P_MM_BLOCKSTATE_ON_LEAVE, D_MM_BLOCKSTATE_ON_LEAVE,
                 "Mitigation: when leaving a client world (back to menu), attempt to clear the ModelManager BlockState->int cache if detected.",
                 "This is an opt-in, best-effort reflection-based cleanup. It should be safe, but may be ineffective if the MAT suspects are not caused by this cache.");
-        s.bool(P_MM_BAKED_ON_LEAVE, D_MM_BAKED_ON_LEAVE,
-                "MemoryLeakFix-derived mitigation: when leaving a client world, attempt to clear large ModelManager baked-model maps.",
-                "This targets stale client-side model caches that may retain many entries across world transitions.");
-        s.integer(P_MM_BAKED_MIN_SIZE, D_MM_BAKED_MIN_SIZE, 0, 5_000_000,
-                "Only clear ModelManager baked-model maps that have at least this many entries.");
 
         s.bool(P_COMPAT_LAYER, D_COMPAT_LAYER,
                 "Enable Put A Plug In it's compatibility layer for interoperability with other optimization mods.");
@@ -186,6 +209,9 @@ public final class Config {
         s.bool(P_JEI_CLEAR_CACHES, D_JEI_CLEAR_CACHES,
                 "JEI: on world unload and respawn, clear the RecipeTransferManager's unsupported-container set and drop",
                 "the cached Grindstone menu.");
+        s.bool(P_JEI_TRANSFER_BUTTON, D_JEI_TRANSFER_BUTTON,
+                "JEI: on world unload and respawn, release the container menu each recipe-transfer button holds. A button",
+                "left behind by a closed recipe GUI otherwise pins that menu, its slots, the player and the level.");
         s.bool(P_SUPPLEMENTARIES_CLEAR_CACHES, D_SUPPLEMENTARIES_CLEAR_CACHES,
                 "Supplementaries: run its item/map/structure cache-clearing methods when the integrated server stops.");
         s.bool(P_SOPHCORE_CLEAR_WRAPPERS, D_SOPHCORE_CLEAR_WRAPPERS,
@@ -207,6 +233,54 @@ public final class Config {
         s.bool(P_MC_EXPIRE_DAMAGE_SOURCE, D_MC_EXPIRE_DAMAGE_SOURCE,
                 "Minecraft: drop a living entity's expired last-damage source, which otherwise pins its attacker",
                 "and that attacker's level until something reads it. Runs per living entity per tick.");
+        s.bool(P_MC_DRAIN_DEBUG_SAMPLE_REQUESTS, D_MC_DRAIN_DEBUG_SAMPLE_REQUESTS,
+                "Minecraft: drain the debug-chart subscription requests the server has already applied. Vanilla",
+                "never removes them, so an operator who opens an F3 chart once stays subscribed for the life of",
+                "the process and is pinned after logging out. No effect outside 1.20.5-1.21.8.");
+        s.bool(P_GECKOLIB_PRUNE_ANIMATABLES, D_GECKOLIB_PRUNE_ANIMATABLES,
+                "GeckoLib: on world change and server stop, drop block-entity and entity animatables from the",
+                "synced-singleton registry. That registry is meant for items and armor; a block entity that",
+                "registers from its constructor pins itself and its level for the rest of the process.");
+        s.bool(P_GECKOLIB_CLEAR_MOLANG_ACTOR, D_GECKOLIB_CLEAR_MOLANG_ACTOR,
+                "GeckoLib: on world change and server stop, clear the MolangQueries actor, which holds the last",
+                "rendered animatable and its level. Only GeckoLib 4.6.x keeps one; newer versions clear it",
+                "themselves and the key has no effect there.");
+        s.bool(P_GECKOLIB_CLEAR_ARMOR_ENTITY, D_GECKOLIB_CLEAR_ARMOR_ENTITY,
+                "GeckoLib: on world change and server stop, drop the entity each armor renderer last",
+                "rendered, which otherwise pins that entity and its level. GeckoLib for 1.21.5+ has no such",
+                "field and the key has no effect there.");
+        s.bool(P_NEOFORGE_REBUILD_LISTENERS, D_NEOFORGE_REBUILD_LISTENERS,
+                "NeoForge: on server stop, rebuild the event listener arrays the bus has marked dirty, so the",
+                "ones still holding unregistered listeners are dropped. NeoForge only; no effect elsewhere.");
+        s.bool(P_ATHENA_RELEASE_MODEL_JSON, D_ATHENA_RELEASE_MODEL_JSON,
+                "Athena: on world change, release the getter it keeps over every loaded block-state JSON, which",
+                "pins the model bakery's own map for the session. Skipped while ModernFix's dynamic resources",
+                "are on, since models are then baked later and the getter is still in use. Athena 1.21.3 and up",
+                "do not keep one and the key has no effect there.");
+        s.bool(P_KUBEJS_CLEAR_HANDLERS, D_KUBEJS_CLEAR_HANDLERS,
+                "KubeJS: when the server stops, drop the server-script listeners left on its own event",
+                "handlers, each of which holds the script context of the server that is going away.");
+
+        for (String[] mod : StaleModStateFix.clientMods()) {
+            s.bool(modStateKey(mod[0], StaleModStateFix.CLIENT_PHASE), true,
+                    mod[1] + ": on world unload and respawn, release the stale screen, slot, entity or level-keyed",
+                    "cache it still holds from the world you left. No effect on a version that does not keep one.");
+        }
+        for (String[] mod : StaleModStateFix.serverMods()) {
+            s.bool(modStateKey(mod[0], StaleModStateFix.SERVER_PHASE), true,
+                    mod[1] + ": when the server stops, release the level-keyed or per-player state it still holds",
+                    "from that server. No effect on a version that does not keep one.");
+        }
+        for (String[] mod : StalePlayerCacheFix.mods()) {
+            s.bool(modStateKey(mod[0], StalePlayerCacheFix.PHASE), true,
+                    mod[1] + ": when a player re-enters a world, re-point the cache it keeps under that player's",
+                    "id, which otherwise holds the player object a respawn replaced. No effect on a version",
+                    "that does not keep one.");
+        }
+    }
+
+    private static String modStateKey(String modId, String phase) {
+        return P_MOD_STATE_PREFIX + modId + '.' + phase;
     }
 
     public static void loadAll(ConfigView v) {
@@ -219,8 +293,6 @@ public final class Config {
         heapDumpCommandEnabled = v.getBool(P_HEAP_DUMP_COMMAND, D_HEAP_DUMP_COMMAND);
 
         clearModelManagerBlockStateToIdMapOnClientWorldLeave = v.getBool(P_MM_BLOCKSTATE_ON_LEAVE, D_MM_BLOCKSTATE_ON_LEAVE);
-        clearModelManagerBakedModelMapsOnClientWorldLeave = v.getBool(P_MM_BAKED_ON_LEAVE, D_MM_BAKED_ON_LEAVE);
-        clearModelManagerBakedModelMapsMinSize = v.getInt(P_MM_BAKED_MIN_SIZE, D_MM_BAKED_MIN_SIZE);
 
         compatibilityLayerEnabled = v.getBool(P_COMPAT_LAYER, D_COMPAT_LAYER);
         compatibilityLogDetectedMods = v.getBool(P_COMPAT_LOG_MODS, D_COMPAT_LOG_MODS);
@@ -235,6 +307,7 @@ public final class Config {
         jadeClearCachesOnWorldChange = v.getBool(P_JADE_CLEAR_CACHES, D_JADE_CLEAR_CACHES);
         icebergClearCachesOnWorldUnload = v.getBool(P_ICEBERG_CLEAR_CACHES, D_ICEBERG_CLEAR_CACHES);
         jeiClearCachesOnWorldChange = v.getBool(P_JEI_CLEAR_CACHES, D_JEI_CLEAR_CACHES);
+        jeiReleaseTransferButtonMenu = v.getBool(P_JEI_TRANSFER_BUTTON, D_JEI_TRANSFER_BUTTON);
         supplementariesClearCachesOnServerStop = v.getBool(P_SUPPLEMENTARIES_CLEAR_CACHES, D_SUPPLEMENTARIES_CLEAR_CACHES);
         sophCoreClearStorageWrappersOnWorldUnload = v.getBool(P_SOPHCORE_CLEAR_WRAPPERS, D_SOPHCORE_CLEAR_WRAPPERS);
         etfClearPlayerTextureMapOnRespawn = v.getBool(P_ETF_CLEAR_TEXTURES, D_ETF_CLEAR_TEXTURES);
@@ -242,6 +315,26 @@ public final class Config {
         emfClearRenderContextOnRenderEnd = v.getBool(P_EMF_CLEAR_RENDER_CONTEXT, D_EMF_CLEAR_RENDER_CONTEXT);
         sophCoreResetCraftingUiOnWorldChange = v.getBool(P_SOPHCORE_RESET_CRAFTING_UI, D_SOPHCORE_RESET_CRAFTING_UI);
         expireLastDamageSource = v.getBool(P_MC_EXPIRE_DAMAGE_SOURCE, D_MC_EXPIRE_DAMAGE_SOURCE);
+        drainDebugSampleRequests = v.getBool(P_MC_DRAIN_DEBUG_SAMPLE_REQUESTS, D_MC_DRAIN_DEBUG_SAMPLE_REQUESTS);
+        geckoLibPruneSyncedAnimatablesOnWorldChange = v.getBool(P_GECKOLIB_PRUNE_ANIMATABLES, D_GECKOLIB_PRUNE_ANIMATABLES);
+        geckoLibClearMolangActorOnWorldChange = v.getBool(P_GECKOLIB_CLEAR_MOLANG_ACTOR, D_GECKOLIB_CLEAR_MOLANG_ACTOR);
+        geckoLibClearArmorRendererEntityOnWorldChange = v.getBool(P_GECKOLIB_CLEAR_ARMOR_ENTITY, D_GECKOLIB_CLEAR_ARMOR_ENTITY);
+        neoForgeRebuildListenerCachesOnServerStop = v.getBool(P_NEOFORGE_REBUILD_LISTENERS, D_NEOFORGE_REBUILD_LISTENERS);
+        athenaReleaseModelJsonGetter = v.getBool(P_ATHENA_RELEASE_MODEL_JSON, D_ATHENA_RELEASE_MODEL_JSON);
+        kubeJsClearServerEventHandlers = v.getBool(P_KUBEJS_CLEAR_HANDLERS, D_KUBEJS_CLEAR_HANDLERS);
+
+        for (String[] mod : StaleModStateFix.clientMods()) {
+            modStaleStateEnabled.put(modStateKey(mod[0], StaleModStateFix.CLIENT_PHASE),
+                    v.getBool(modStateKey(mod[0], StaleModStateFix.CLIENT_PHASE), true));
+        }
+        for (String[] mod : StaleModStateFix.serverMods()) {
+            modStaleStateEnabled.put(modStateKey(mod[0], StaleModStateFix.SERVER_PHASE),
+                    v.getBool(modStateKey(mod[0], StaleModStateFix.SERVER_PHASE), true));
+        }
+        for (String[] mod : StalePlayerCacheFix.mods()) {
+            modStaleStateEnabled.put(modStateKey(mod[0], StalePlayerCacheFix.PHASE),
+                    v.getBool(modStateKey(mod[0], StalePlayerCacheFix.PHASE), true));
+        }
     }
 
     public static boolean isFixSophisticatedCoreItemStackKeyCacheEnabled() {
@@ -270,14 +363,6 @@ public final class Config {
 
     public static boolean isClearModelManagerBlockStateToIdMapOnClientWorldLeaveEnabled() {
         return clearModelManagerBlockStateToIdMapOnClientWorldLeave;
-    }
-
-    public static boolean isClearModelManagerBakedModelMapsOnClientWorldLeaveEnabled() {
-        return clearModelManagerBakedModelMapsOnClientWorldLeave;
-    }
-
-    public static int getClearModelManagerBakedModelMapsMinSize() {
-        return clearModelManagerBakedModelMapsMinSize;
     }
 
     public static boolean isCompatibilityLayerEnabled() {
@@ -328,6 +413,10 @@ public final class Config {
         return jeiClearCachesOnWorldChange;
     }
 
+    public static boolean isJeiReleaseTransferButtonMenuEnabled() {
+        return jeiReleaseTransferButtonMenu;
+    }
+
     public static boolean isSophCoreClearStorageWrappersOnWorldUnloadEnabled() {
         return sophCoreClearStorageWrappersOnWorldUnload;
     }
@@ -338,6 +427,34 @@ public final class Config {
 
     public static boolean isExpireLastDamageSourceEnabled() {
         return expireLastDamageSource;
+    }
+
+    public static boolean isDrainDebugSampleRequestsEnabled() {
+        return drainDebugSampleRequests;
+    }
+
+    public static boolean isGeckoLibPruneSyncedAnimatablesOnWorldChangeEnabled() {
+        return geckoLibPruneSyncedAnimatablesOnWorldChange;
+    }
+
+    public static boolean isGeckoLibClearMolangActorOnWorldChangeEnabled() {
+        return geckoLibClearMolangActorOnWorldChange;
+    }
+
+    public static boolean isGeckoLibClearArmorRendererEntityOnWorldChangeEnabled() {
+        return geckoLibClearArmorRendererEntityOnWorldChange;
+    }
+
+    public static boolean isNeoForgeRebuildListenerCachesOnServerStopEnabled() {
+        return neoForgeRebuildListenerCachesOnServerStop;
+    }
+
+    public static boolean isAthenaReleaseModelJsonGetterEnabled() {
+        return athenaReleaseModelJsonGetter;
+    }
+
+    public static boolean isKubeJsClearServerEventHandlersEnabled() {
+        return kubeJsClearServerEventHandlers;
     }
 
     public static boolean isSupplementariesClearCachesOnServerStopEnabled() {
@@ -354,5 +471,14 @@ public final class Config {
 
     public static boolean isEmfClearRenderContextOnRenderEndEnabled() {
         return emfClearRenderContextOnRenderEnd;
+    }
+
+    /**
+     * Defaults to on before the config loads, so a world change during startup still clears. Keyed by
+     * mod *and* phase: a mod with state on both sides has a key for each, and one must not mask the
+     * other.
+     */
+    public static boolean isModStaleStateFixEnabled(String modId, String phase) {
+        return modStaleStateEnabled.getOrDefault(modStateKey(modId, phase), Boolean.TRUE);
     }
 }

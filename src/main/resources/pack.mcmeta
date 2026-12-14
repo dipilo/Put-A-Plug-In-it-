@@ -1,6 +1,6 @@
 {
   "pack": {
     "description": "Put A Plug In it!",
-    "pack_format": ${pack_format}
+    "pack_format": ${pack_format}${pack_range}
   }
 }

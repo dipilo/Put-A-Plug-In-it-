@@ -9,11 +9,14 @@ displayName = "${name}"
 version = "${version}"
 authors = "Dipilodopilasaurus"
 description = "${description}"
-logoFile = "assets/papi/icon.png"
+${icon_key} = "assets/papi/icon.png"
 displayURL = "https://github.com/dipilo/Put-A-Plug-In-it"
 
 [[mixins]]
 config = "papi.mixins.json"
+
+[[mixins]]
+config = "papi-modtarget.mixins.json"
 
 [[dependencies.${id}]]
 modId = "neoforge"

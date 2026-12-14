@@ -28,6 +28,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 //? if >=1.21 {
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -54,6 +55,7 @@ public class PutAPlugInItNeoForge {
         NeoForge.EVENT_BUS.addListener(PutAPlugInItNeoForge::onServerTickEnd);
         NeoForge.EVENT_BUS.addListener(PutAPlugInItNeoForge::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(PutAPlugInItNeoForge::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(PutAPlugInItNeoForge::onEntityJoinLevel);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {
@@ -62,6 +64,12 @@ public class PutAPlugInItNeoForge {
 
     private static void onServerStopped(ServerStoppedEvent event) {
         ModFixes.onServerStopped();
+    }
+
+    private static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (!event.getLevel().isClientSide()) {
+            ModFixes.onServerEntityJoin(event.getEntity());
+        }
     }
 
     //? if >=1.21 {

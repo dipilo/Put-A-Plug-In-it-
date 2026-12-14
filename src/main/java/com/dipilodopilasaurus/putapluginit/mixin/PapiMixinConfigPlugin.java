@@ -17,16 +17,31 @@
  */
 package com.dipilodopilasaurus.putapluginit.mixin;
 
+import com.dipilodopilasaurus.putapluginit.ferritecore.FerriteCoreOptions;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
 public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
+    private static final String MAIN_MIXIN_PACKAGE = "com.dipilodopilasaurus.putapluginit.mixin";
     private static final String PORTED_MLF_MIXIN_PACKAGE = "com.dipilodopilasaurus.putapluginit.mixin.memoryleakfix.";
+    private static final String MODTARGET_MIXIN_PACKAGE = "com.dipilodopilasaurus.putapluginit.mixin.modtarget.";
+    private static final String FERRITECORE_PREFIX = "ferritecore.";
+    private static final String FERRITECORE_CLASS = "malte0811/ferritecore/mixin/config/FerriteConfig.class";
+    private static final String ARRAY_MAP_TYPE = "it/unimi/dsi/fastutil/objects/Reference2ObjectArrayMap";
+    private static final String MAP_TYPE = "it/unimi/dsi/fastutil/objects/Reference2ObjectMap";
     private static final String MLF_MOD_ID = "memoryleakfix";
     private static final String EMF_MOD_ID = "entity_model_features";
     private static final String ETF_MOD_ID = "entity_texture_features";
@@ -34,9 +49,11 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
     private boolean memoryLeakFixPresent;
     private boolean checkedVersion;
     private String minecraftVersion = "";
+    private String loadedPackage = "";
 
     @Override
     public void onLoad(String mixinPackage) {
+        loadedPackage = mixinPackage == null ? "" : mixinPackage;
         resolveMinecraftVersion();
     }
 
@@ -51,6 +68,9 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
         resolveMinecraftVersion();
         if (memoryLeakFixPresent && mixinClassName.startsWith(PORTED_MLF_MIXIN_PACKAGE)) {
             return false;
+        }
+        if (mixinClassName.startsWith(MODTARGET_MIXIN_PACKAGE)) {
+            return isModLoaded(requiredModId(mixinClassName));
         }
         if (!mixinClassName.startsWith(PORTED_MLF_MIXIN_PACKAGE)) {
             // The only injection PAPI makes in a per-entity, per-frame path; skip it when nothing needs it.
@@ -71,6 +91,66 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
         }
 
         return true;
+    }
+
+    private boolean shouldApplyFerriteCoreMixin(String name) {
+        if (isFerriteCorePresent()) {
+            return false; // FerriteCore applies the same changes itself, and two copies would collide
+        }
+        if (name.startsWith("accessors.")) {
+            return true;
+        }
+        if (name.equals("BlockStateCacheMixin")) {
+            return FerriteCoreOptions.isEnabled(FerriteCoreOptions.BLOCKSTATE_CACHE);
+        }
+        if (name.equals("PatchedDataComponentMapMixin")) {
+            return FerriteCoreOptions.isEnabled(FerriteCoreOptions.DATA_COMPONENTS);
+        }
+        //? if <1.20.5 {
+        /*if (!below("1.20.5")) {
+            return false; // 1.20.5 retyped StateHolder.values, so this jar's shadow no longer binds
+        }
+        *///?}
+        return FerriteCoreOptions.isEnabled(FerriteCoreOptions.NEIGHBOR_LOOKUP);
+    }
+
+    private static boolean isFerriteCorePresent() {
+        return isModLoaded("ferritecore")
+                || PapiMixinConfigPlugin.class.getClassLoader().getResource(FERRITECORE_CLASS) != null;
+    }
+
+    /**
+     * The mod each {@code modtarget} mixin needs. {@code @Pseudo} already tolerates a missing target
+     * class, so this is not what keeps the mixin from crashing - it keeps PAPI from registering an
+     * instance hook for a mod nobody installed, and it is the one place a new mod target is declared.
+     */
+    private static String requiredModId(String mixinClassName) {
+        String simpleName = mixinClassName.substring(MODTARGET_MIXIN_PACKAGE.length());
+        if (simpleName.startsWith("Jei")) {
+            return "jei";
+        }
+        if (simpleName.startsWith("EmiLoot")) {
+            return "emi_loot";
+        }
+        if (simpleName.startsWith("GeckoLib")) {
+            return "geckolib";
+        }
+        if (simpleName.startsWith("ImmersiveEngineering")) {
+            return "immersiveengineering";
+        }
+        if (simpleName.startsWith("IronsSpellbooks")) {
+            return "irons_spellbooks";
+        }
+        if (simpleName.startsWith("LionfishApi")) {
+            return "lionfishapi";
+        }
+        if (simpleName.startsWith("Oritech")) {
+            return "oritech";
+        }
+        if (simpleName.startsWith("SmithingTemplateViewer")) {
+            return "smithingtemplateviewer";
+        }
+        return ""; // unknown: isModLoaded("") is false, so an unlisted mixin stays off
     }
 
     private void resolveMinecraftVersion() {
@@ -180,9 +260,45 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
         // No target remapping required for this plugin.
     }
 
+    /**
+     * Mixins whose target class exists on only some nodes, so they cannot be listed in a config every
+     * node ships - Mixin resolves a config's targets before {@code shouldApplyMixin} is ever asked, and
+     * a missing one is fatal under {@code required: true}. Stonecutter empties the source outside the
+     * range, so the list is compile-time correct and needs no runtime version check.
+     */
     @Override
     public List<String> getMixins() {
-        return Collections.emptyList();
+        if (!MAIN_MIXIN_PACKAGE.equals(loadedPackage)) {
+            return Collections.emptyList(); // this plugin also serves papi-modtarget.mixins.json
+        }
+        List<String> mixins = new ArrayList<>(List.of(
+                "ferritecore.accessors.VoxelShapeAccess",
+                "ferritecore.accessors.ArrayVSAccess",
+                "ferritecore.accessors.DiscreteVSAccess",
+                "ferritecore.accessors.BitSetDVSAccess",
+                "ferritecore.accessors.SubShapeAccess",
+                "ferritecore.BlockStateCacheMixin"
+        ));
+        //? if >=1.21 && <1.21.9 {
+        mixins.add("alltheleaks.DebugSampleSubscriptionTrackerMixin");
+        //?}
+        //? if >=1.21 {
+        mixins.add("ferritecore.PatchedDataComponentMapMixin");
+        //?}
+        //? if >=26.1 {
+        /*mixins.add("ferritecore.array.StateHolderAccess");
+        mixins.add("ferritecore.array.FastMapStateHolderMixin");
+        mixins.add("ferritecore.array.StateDefinitionMixin");
+        *///?} elif >=1.21.2 {
+        /*mixins.add("ferritecore.map.FastMapStateHolderMixin");
+        *///?} else {
+        mixins.add("ferritecore.table.FastMapStateHolderMixin");
+        //?}
+        // Mixin skips shouldApplyMixin for the mixins listed here, so they are filtered before handing over.
+        resolveMinecraftVersion();
+        mixins.removeIf(name -> name.startsWith(FERRITECORE_PREFIX)
+                && !shouldApplyFerriteCoreMixin(name.substring(FERRITECORE_PREFIX.length())));
+        return mixins;
     }
 
     @Override
@@ -192,6 +308,50 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
-        // No post-apply bytecode mutation required.
+        if (mixinClassName.endsWith(".ferritecore.map.FastMapStateHolderMixin")
+                || mixinClassName.endsWith(".ferritecore.table.FastMapStateHolderMixin")) {
+            widenStateHolderValuesType(targetClass);
+        }
+    }
+
+    /**
+     * Vanilla types {@code StateHolder.values} as {@code Reference2ObjectArrayMap}, so the replacement property map
+     * fits only once the field and every use of it take the interface. Found as the only instance field of that type.
+     */
+    private static void widenStateHolderValuesType(ClassNode targetClass) {
+        String oldDesc = "L" + ARRAY_MAP_TYPE + ";";
+        FieldNode values = null;
+        for (FieldNode field : targetClass.fields) {
+            // ModernFix 1.21.4 merges a static map of the same type.
+            if (field.desc.equals(oldDesc) && (field.access & Opcodes.ACC_STATIC) == 0) {
+                if (values != null) {
+                    throw new IllegalStateException("Two Reference2ObjectArrayMap fields in " + targetClass.name);
+                }
+                values = field;
+            }
+        }
+        if (values == null) {
+            return; // pre-1.20.5 ImmutableMap field, nothing to widen
+        }
+        values.desc = "L" + MAP_TYPE + ";";
+        if (values.signature != null) {
+            values.signature = values.signature.replace(ARRAY_MAP_TYPE, MAP_TYPE);
+        }
+        for (MethodNode method : targetClass.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof FieldInsnNode fieldInsn && fieldInsn.name.equals(values.name)
+                        && fieldInsn.owner.equals(targetClass.name)) {
+                    fieldInsn.desc = values.desc;
+                } else if (insn.getOpcode() == Opcodes.INVOKEVIRTUAL && insn instanceof MethodInsnNode call
+                        && call.owner.equals(ARRAY_MAP_TYPE)) {
+                    call.owner = MAP_TYPE;
+                    call.setOpcode(Opcodes.INVOKEINTERFACE);
+                    call.itf = true;
+                } else if (insn.getOpcode() == Opcodes.CHECKCAST && insn instanceof TypeInsnNode cast
+                        && cast.desc.equals(ARRAY_MAP_TYPE)) {
+                    cast.desc = MAP_TYPE;
+                }
+            }
+        }
     }
 }

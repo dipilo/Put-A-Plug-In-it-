@@ -23,7 +23,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
-import org.lwjgl.opengl.GL11C;
 import org.slf4j.Logger;
 
 import java.io.BufferedReader;
@@ -132,11 +131,33 @@ public final class ImmediatelyFastCompat {
         return true;
     }
 
-    /** Any Intel graphics stack - the driver bugs these options work around are not UHD-specific. */
+    /** Intel under OpenGL only - these options work around GL driver bugs, not UHD-specific ones. */
     private static boolean isIntelGpu() {
         try {
-            String vendor = GL11C.glGetString(GL11C.GL_VENDOR);
-            String renderer = GL11C.glGetString(GL11C.GL_RENDERER);
+            String vendor;
+            String renderer;
+            //? if >=26.3 {
+            /*com.mojang.renderpearl.api.device.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.tryGetDevice();
+            if (device == null || !"OpenGL".equals(device.getDeviceInfo().backendName())) {
+                return false;
+            }
+            vendor = device.getDeviceInfo().vendorName();
+            renderer = device.getDeviceInfo().name();
+            *///?} elif >=26.2 {
+            /*com.mojang.blaze3d.systems.GpuDevice device = com.mojang.blaze3d.systems.RenderSystem.tryGetDevice();
+            if (device == null || !"OpenGL".equals(device.getDeviceInfo().backendName())) {
+                return false;
+            }
+            vendor = device.getDeviceInfo().vendorName();
+            renderer = device.getDeviceInfo().name();
+            *///?} else {
+            // GL without a current context aborts the JVM instead of throwing.
+            if (org.lwjgl.glfw.GLFW.glfwGetCurrentContext() == 0L) {
+                return false;
+            }
+            vendor = org.lwjgl.opengl.GL11C.glGetString(org.lwjgl.opengl.GL11C.GL_VENDOR);
+            renderer = org.lwjgl.opengl.GL11C.glGetString(org.lwjgl.opengl.GL11C.GL_RENDERER);
+            //?}
             String v = vendor == null ? "" : vendor.toLowerCase(Locale.ROOT);
             String r = renderer == null ? "" : renderer.toLowerCase(Locale.ROOT);
             return v.contains("intel") || r.contains("intel") || r.contains("iris") || r.contains("arc");

@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Map;
@@ -149,17 +150,22 @@ final class JeiCacheFix {
                 return;
             }
             runtimeAccessor = findRuntimeAccessor(ModFixReflection.findClass(INTERNAL_CLASS));
-            grindstoneMenuField = ModFixReflection.declaredField(
-                    ModFixReflection.findClass(GRINDSTONE_CLASS), GRINDSTONE_MENU_FIELD);
+            grindstoneMenuField = staticField(ModFixReflection.findClass(GRINDSTONE_CLASS), GRINDSTONE_MENU_FIELD);
             Class<?> codecs = ModFixReflection.findClass(CODECS_CLASS);
             codecFields = Arrays.stream(CODEC_FIELDS)
-                    .map(name -> ModFixReflection.declaredField(codecs, name))
+                    .map(name -> staticField(codecs, name))
                     .filter(Objects::nonNull)
                     .toArray(Field[]::new);
-            codecMapField = ModFixReflection.declaredField(codecs, CODEC_MAP_FIELD);
+            codecMapField = staticField(codecs, CODEC_MAP_FIELD);
             available = runtimeAccessor != null || grindstoneMenuField != null
                     || codecFields.length > 0 || codecMapField != null;
         }
+    }
+
+    /** TMRV's JEI stand-in declares these as instance fields, and a null-receiver set throws there. */
+    private static Field staticField(Class<?> owner, String name) {
+        Field field = ModFixReflection.declaredField(owner, name);
+        return field != null && Modifier.isStatic(field.getModifiers()) ? field : null;
     }
 
     /** JEI 19.19 added the Optional getter; before it, the plain one is all there is. */

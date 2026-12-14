@@ -47,13 +47,11 @@ public final class ClientWorldLeaveCleanup {
     }
 
     private static boolean isAnyWorldLeaveCleanupEnabled() {
-        return Config.isClearModelManagerBlockStateToIdMapOnClientWorldLeaveEnabled()
-                || Config.isClearModelManagerBakedModelMapsOnClientWorldLeaveEnabled();
+        return Config.isClearModelManagerBlockStateToIdMapOnClientWorldLeaveEnabled();
     }
 
     private static void runWorldLeaveCleanup() {
         cleanupBlockStateToIdMap();
-        cleanupBakedModelMaps();
     }
 
     private static void cleanupBlockStateToIdMap() {
@@ -63,24 +61,6 @@ public final class ClientWorldLeaveCleanup {
         MinecraftClientMitigations.ClearResult result = MinecraftClientMitigations.tryClearModelManagerBlockStateToIntMap();
         if (result.isClient() && !result.cleared()) {
             LOGGER.info("[papi] World-leave cleanup (BlockState->id): no-op ({})", result.message());
-        }
-    }
-
-    private static void cleanupBakedModelMaps() {
-        if (!Config.isClearModelManagerBakedModelMapsOnClientWorldLeaveEnabled()) {
-            return;
-        }
-        int minSize = Math.max(0, Config.getClearModelManagerBakedModelMapsMinSize());
-        MinecraftClientMitigations.BakedModelMapClearResult result = MinecraftClientMitigations.tryClearLargeBakedModelMaps(minSize);
-        if (!result.isClient()) {
-            return;
-        }
-        if (result.clearedMaps() > 0) {
-            LOGGER.info("[papi] World-leave cleanup (baked-model maps): cleared {} maps / {} entries (minSize={}).", result.clearedMaps(), result.clearedEntries(), minSize);
-            return;
-        }
-        if (result.message() != null) {
-            LOGGER.info("[papi] World-leave cleanup (baked-model maps): no-op ({}).", result.message());
         }
     }
 }
