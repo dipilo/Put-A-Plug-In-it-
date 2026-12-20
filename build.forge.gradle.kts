@@ -106,9 +106,12 @@ java {
     sourceCompatibility = requiredJava
 }
 
+// jar is the mojmap dev jar in build/devlibs; only reobfJar's SRG output loads on a real Forge.
+val reobfJar = tasks.named<Jar>("reobfJar")
+
 extra["mcReleases"] = sc.properties.raw("mod", "mc_releases")
 publishMods {
-    file = tasks.jar.flatMap { it.archiveFile }
+    file = reobfJar.flatMap { it.archiveFile }
 }
 
 tasks {
@@ -147,7 +150,7 @@ tasks {
         group = "build"
         description = "Builds mod jars and copies results to build/libs/{mod version}/"
         inputs.property("version", project.property("mod.version"))
-        from(jar.flatMap { it.archiveFile }, named<Jar>("sourcesJar").flatMap { it.archiveFile })
+        from(reobfJar.flatMap { it.archiveFile }, named<Jar>("sourcesJar").flatMap { it.archiveFile })
         into(rootProject.layout.buildDirectory.file("libs/${project.property("mod.version")}"))
     }
 }

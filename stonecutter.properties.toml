@@ -3,7 +3,7 @@
 mod.id = "papi"
 mod.name = "Put A Plug In it!"
 mod.group = "com.dipilodopilasaurus"
-mod.version = "1.4.0"
+mod.version = "1.4.1"
 mod.description = "All-in-one memory leak fix and memory optimization mod."
 publish.curseforge_id = "1461195"
 publish.modrinth_id = "xedaBnSm"
