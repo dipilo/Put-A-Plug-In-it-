@@ -67,6 +67,7 @@ public class PutAPlugInItForge {
         public static void onServerTick(TickEvent.ServerTickEvent event) {
             if (event.phase == TickEvent.Phase.END) {
                 SophisticatedCoreLeakFix.onServerTickEnd();
+                ModFixes.onServerTickEnd();
             }
         }
 

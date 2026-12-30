@@ -137,18 +137,19 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
         }
         checkedMemoryLeakFixPresence = true;
         try {
-            memoryLeakFixPresent = isForgeLikeModLoaded("net.minecraftforge.fml.ModList", MLF_MOD_ID)
-                    || isForgeLikeModLoaded("net.neoforged.fml.ModList", MLF_MOD_ID)
+            memoryLeakFixPresent = isForgeLikeModLoaded("net.minecraftforge.fml.loading.LoadingModList", MLF_MOD_ID)
+                    || isForgeLikeModLoaded("net.neoforged.fml.loading.LoadingModList", MLF_MOD_ID)
                     || isFabricModLoaded(MLF_MOD_ID);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             memoryLeakFixPresent = false;
         }
     }
 
+    // ModList is still empty when mixins are selected; LoadingModList is already filled.
     private static boolean isForgeLikeModLoaded(String modListClassName, String modId) throws ReflectiveOperationException {
         Class<?> modListClass = Class.forName(modListClassName, false, PapiMixinConfigPlugin.class.getClassLoader());
         Object modList = modListClass.getMethod("get").invoke(null);
-        return (boolean) modListClass.getMethod("isLoaded", String.class).invoke(modList, modId);
+        return modListClass.getMethod("getModFileById", String.class).invoke(modList, modId) != null;
     }
 
     private static boolean isFabricModLoaded(String modId) throws ReflectiveOperationException {

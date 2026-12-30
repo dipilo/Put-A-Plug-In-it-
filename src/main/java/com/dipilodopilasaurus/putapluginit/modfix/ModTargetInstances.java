@@ -58,6 +58,9 @@ public final class ModTargetInstances {
     /** Smithing Template Viewer's {@code SmithingTrimWrapper}; a row in {@link StaleModStateFix}. */
     public static final String STV_TRIM_WRAPPER = "smithingtemplateviewer:SmithingTrimWrapper";
 
+    /** YUNG's Better Caves' {@code LiquidRegions}; read by {@code YungsBetterCavesCacheFix}. */
+    public static final String BETTER_CAVES_LIQUID_REGIONS = "bettercaves:LiquidRegions";
+
     private static final int PRUNE_INTERVAL = 64;
 
     private static final Map<String, List<WeakReference<Object>>> INSTANCES = new HashMap<>();

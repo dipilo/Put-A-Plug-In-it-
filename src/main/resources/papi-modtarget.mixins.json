@@ -4,6 +4,9 @@
   "package": "com.dipilodopilasaurus.putapluginit.mixin.modtarget",
   "compatibilityLevel": "${java}",
   "plugin": "com.dipilodopilasaurus.putapluginit.mixin.PapiMixinConfigPlugin",
+  "mixins": [
+    "YungsBetterCavesLiquidRegionsMixin"
+  ],
   "client": [
     "EmiLootEntityStackMixin",
     "GeckoLibArmorRendererMixin",

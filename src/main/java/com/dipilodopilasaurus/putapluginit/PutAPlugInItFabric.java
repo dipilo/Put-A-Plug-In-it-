@@ -39,7 +39,10 @@ public class PutAPlugInItFabric implements ModInitializer, ClientModInitializer 
     public void onInitialize() {
         TomlFileConfig.init();
         TagKeyLeakFix.applyIfNeeded();
-        ServerTickEvents.END_SERVER_TICK.register(server -> SophisticatedCoreLeakFix.onServerTickEnd());
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            SophisticatedCoreLeakFix.onServerTickEnd();
+            ModFixes.onServerTickEnd();
+        });
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, world) -> EntityMemoriesLeakFix.onEntityRemoved(entity));
         ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> ModFixes.onServerEntityJoin(entity));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> ModFixes.onServerStopped());

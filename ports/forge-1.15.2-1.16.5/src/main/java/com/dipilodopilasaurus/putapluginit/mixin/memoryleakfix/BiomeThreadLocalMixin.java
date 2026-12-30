@@ -54,7 +54,7 @@ public abstract class BiomeThreadLocalMixin {
             ),
             require = 0
     )
-    private static ThreadLocal<Long2FloatLinkedOpenHashMap> papiUseSharedThreadLocal(Supplier supplier) {
+    private ThreadLocal<Long2FloatLinkedOpenHashMap> papiUseSharedThreadLocal(Supplier supplier) {
         if (papiSharedTemperatureCache == null) {
             papiSharedTemperatureCache = ThreadLocal.withInitial(supplier);
         } else {

@@ -150,6 +150,9 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
         if (simpleName.startsWith("SmithingTemplateViewer")) {
             return "smithingtemplateviewer";
         }
+        if (simpleName.startsWith("YungsBetterCaves")) {
+            return "bettercaves";
+        }
         return ""; // unknown: isModLoaded("") is false, so an unlisted mixin stays off
     }
 
@@ -212,11 +215,6 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
         }
     }
 
-    /**
-     * Only a positive result is latched. Forge/NeoForge's {@code ModList} is not up when the mixin
-     * config loads, so an early probe answers "absent" for a MemoryLeakFix that is in fact installed;
-     * re-probing until it says yes keeps that from being cached for the session.
-     */
     private void resolveMemoryLeakFixPresence() {
         if (checkedMemoryLeakFixPresence) {
             return;
@@ -230,16 +228,17 @@ public final class PapiMixinConfigPlugin implements IMixinConfigPlugin {
      * {@code ClassNotFoundException}, and a shared catch would short-circuit the Fabric probe.
      */
     private static boolean isModLoaded(String modId) {
-        return isForgeLikeModLoaded("net.minecraftforge.fml.ModList", modId)
-                || isForgeLikeModLoaded("net.neoforged.fml.ModList", modId)
+        return isForgeLikeModLoaded("net.minecraftforge.fml.loading.LoadingModList", modId)
+                || isForgeLikeModLoaded("net.neoforged.fml.loading.LoadingModList", modId)
                 || isFabricModLoaded(modId);
     }
 
+    // ModList is still empty when mixins are selected; LoadingModList is already filled.
     private static boolean isForgeLikeModLoaded(String modListClassName, String modId) {
         try {
             Class<?> modListClass = Class.forName(modListClassName, false, PapiMixinConfigPlugin.class.getClassLoader());
             Object modList = modListClass.getMethod("get").invoke(null);
-            return (boolean) modListClass.getMethod("isLoaded", String.class).invoke(modList, modId);
+            return modListClass.getMethod("getModFileById", String.class).invoke(modList, modId) != null;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return false; // not this loader, or the mod list is not up yet
         }

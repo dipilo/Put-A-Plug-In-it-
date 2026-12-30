@@ -11,6 +11,7 @@ PAPI now aims to fix as many memory leaks as it can find, and to bring the fixes
 ## Core Features
 
 - Fixes the [Sophisticated Core](https://github.com/P3pp3rF1y/SophisticatedCore) memory leak in the versions that still have it
+- Fixes [YUNG's Better Caves](https://github.com/YUNG-GANG/YUNGs-Better-Caves) keeping cave liquid data for every chunk ever generated
 - Optional: clears cached block models when you leave a world (off by default)
 - `/papi leak report` writes a memory report to a file: how much memory the game is using and what is holding on to it
   - `/papi leak dumpHeap` (off by default) saves a full memory snapshot (a heap dump) for mod developers to inspect

@@ -61,6 +61,10 @@ public final class ModFixes {
         lastLevelPresent = levelPresent;
     }
 
+    public static void onServerTickEnd() {
+        YungsBetterCavesCacheFix.onServerTickEnd();
+    }
+
     /**
      * Server-stop cleanup. Unlike the client transitions above this cannot be derived from a tick,
      * so each entrypoint wires it to its own loader event (Fabric {@code ServerLifecycleEvents.SERVER_STOPPED},

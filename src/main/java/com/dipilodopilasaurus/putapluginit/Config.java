@@ -83,6 +83,7 @@ public final class Config {
 
     private static final String P_NEOFORGE_REBUILD_LISTENERS = "leakFixes.mods.neoforge.rebuildListenerCachesOnServerStop";
     private static final String P_ATHENA_RELEASE_MODEL_JSON = "leakFixes.mods.athena.releaseModelJsonGetterOnWorldChange";
+    private static final String P_BETTER_CAVES_BOUND_CACHE = "leakFixes.mods.yungsBetterCaves.boundLiquidCache";
     private static final String P_KUBEJS_CLEAR_HANDLERS = "leakFixes.mods.kubejs.clearServerEventHandlersOnServerStop";
 
     private static final String P_GECKOLIB_PRUNE_ANIMATABLES = "leakFixes.mods.geckolib.pruneSyncedAnimatablesOnWorldChange";
@@ -107,6 +108,7 @@ public final class Config {
     private static final boolean D_GECKOLIB_CLEAR_ARMOR_ENTITY = true;
     private static final boolean D_NEOFORGE_REBUILD_LISTENERS = true;
     private static final boolean D_ATHENA_RELEASE_MODEL_JSON = true;
+    private static final boolean D_BETTER_CAVES_BOUND_CACHE = true;
     private static final boolean D_KUBEJS_CLEAR_HANDLERS = true;
 
     // Defaults stand until loadAll runs, so a fix behaves sanely before any backend is up.
@@ -149,6 +151,7 @@ public final class Config {
     private static volatile boolean geckoLibClearArmorRendererEntityOnWorldChange = D_GECKOLIB_CLEAR_ARMOR_ENTITY;
     private static volatile boolean neoForgeRebuildListenerCachesOnServerStop = D_NEOFORGE_REBUILD_LISTENERS;
     private static volatile boolean athenaReleaseModelJsonGetter = D_ATHENA_RELEASE_MODEL_JSON;
+    private static volatile boolean yungsBetterCavesBoundLiquidCache = D_BETTER_CAVES_BOUND_CACHE;
     private static volatile boolean kubeJsClearServerEventHandlers = D_KUBEJS_CLEAR_HANDLERS;
 
     private Config() {
@@ -257,6 +260,9 @@ public final class Config {
                 "pins the model bakery's own map for the session. Skipped while ModernFix's dynamic resources",
                 "are on, since models are then baked later and the getter is still in use. Athena 1.21.3 and up",
                 "do not keep one and the key has no effect there.");
+        s.bool(P_BETTER_CAVES_BOUND_CACHE, D_BETTER_CAVES_BOUND_CACHE,
+                "YUNG's Better Caves: cap the liquid data it caches for every generated chunk and never drops.",
+                "Evicted chunks are recalculated the same way if they are needed again. Turning this off needs a restart.");
         s.bool(P_KUBEJS_CLEAR_HANDLERS, D_KUBEJS_CLEAR_HANDLERS,
                 "KubeJS: when the server stops, drop the server-script listeners left on its own event",
                 "handlers, each of which holds the script context of the server that is going away.");
@@ -321,6 +327,7 @@ public final class Config {
         geckoLibClearArmorRendererEntityOnWorldChange = v.getBool(P_GECKOLIB_CLEAR_ARMOR_ENTITY, D_GECKOLIB_CLEAR_ARMOR_ENTITY);
         neoForgeRebuildListenerCachesOnServerStop = v.getBool(P_NEOFORGE_REBUILD_LISTENERS, D_NEOFORGE_REBUILD_LISTENERS);
         athenaReleaseModelJsonGetter = v.getBool(P_ATHENA_RELEASE_MODEL_JSON, D_ATHENA_RELEASE_MODEL_JSON);
+        yungsBetterCavesBoundLiquidCache = v.getBool(P_BETTER_CAVES_BOUND_CACHE, D_BETTER_CAVES_BOUND_CACHE);
         kubeJsClearServerEventHandlers = v.getBool(P_KUBEJS_CLEAR_HANDLERS, D_KUBEJS_CLEAR_HANDLERS);
 
         for (String[] mod : StaleModStateFix.clientMods()) {
@@ -451,6 +458,10 @@ public final class Config {
 
     public static boolean isAthenaReleaseModelJsonGetterEnabled() {
         return athenaReleaseModelJsonGetter;
+    }
+
+    public static boolean isYungsBetterCavesBoundLiquidCacheEnabled() {
+        return yungsBetterCavesBoundLiquidCache;
     }
 
     public static boolean isKubeJsClearServerEventHandlersEnabled() {

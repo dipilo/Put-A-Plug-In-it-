@@ -83,6 +83,7 @@ public class PutAPlugInItNeoForge {
 
     private static void onServerTickEnd(ServerTickEvent.Post event) {
         SophisticatedCoreLeakFix.onServerTickEnd();
+        ModFixes.onServerTickEnd();
     }
     //?} else {
     /^private static void onClientTickEnd(TickEvent.ClientTickEvent event) {
@@ -98,6 +99,7 @@ public class PutAPlugInItNeoForge {
     private static void onServerTickEnd(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
             SophisticatedCoreLeakFix.onServerTickEnd();
+            ModFixes.onServerTickEnd();
         }
     }^/
     //?}
